@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#081a11">
+<title>Звонки</title>
+<style>
+:root{
+  --bg:#06150e;
+  --bg-grad:
+    radial-gradient(circle at 14% 14%, rgba(74, 222, 128, 0.24), transparent 44%),
+    radial-gradient(circle at 86% 22%, rgba(16, 185, 129, 0.2), transparent 46%),
+    radial-gradient(circle at 50% 92%, rgba(34, 197, 94, 0.18), transparent 52%),
+    linear-gradient(155deg, #06150e 0%, #0c2b1d 52%, #14472f 100%);
+  --card:rgba(16, 48, 33, 0.56);
+  --ink:#ecfdf5;
+  --mute:#a7f3d0;
+  --line:rgba(134, 239, 172, 0.24);
+  --acc:#4ade80;
+  --soft:rgba(74, 222, 128, 0.16);
+  color-scheme:dark
+}
+body[data-kind=break]{--acc:#fbbf24;--soft:rgba(251, 191, 36, 0.18)}
+body[data-kind=off]{--acc:#6ee7b7;--soft:rgba(110, 231, 183, 0.13)}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{
+  background:var(--bg);
+  background-image:var(--bg-grad);
+  background-attachment:fixed;
+  color:var(--ink);
+  font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  padding:env(safe-area-inset-top) 16px calc(24px + env(safe-area-inset-bottom));
+  transition:background .3s;
+  position:relative;
+  overflow-x:hidden
+}
+.blob{position:fixed;border-radius:999px;filter:blur(52px);pointer-events:none;z-index:0}
+.blob-1{width:240px;height:240px;top:-45px;left:-55px;background:rgba(74, 222, 128, 0.2)}
+.blob-2{width:280px;height:280px;bottom:35px;right:-70px;background:rgba(16, 185, 129, 0.18)}
+main{max-width:520px;margin:0 auto;position:relative;z-index:1}
+header{display:flex;justify-content:space-between;align-items:baseline;padding:18px 4px 12px}
+#clock{font-size:34px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+#date{color:var(--mute);font-size:15px}
+.card{
+  background:var(--card);
+  backdrop-filter:blur(20px) saturate(145%);
+  -webkit-backdrop-filter:blur(20px) saturate(145%);
+  border:1px solid var(--line);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 14px 34px rgba(0,0,0,.35);
+  border-radius:22px;
+  padding:22px 20px
+}
+#label{display:inline-block;background:var(--soft);color:var(--acc);font-weight:700;font-size:14px;padding:4px 12px;border-radius:99px}
+#title{font-size:24px;font-weight:700;line-height:1.25;margin:12px 0 4px;overflow-wrap:anywhere}
+#count{font-size:clamp(56px,20vw,92px);font-weight:800;font-variant-numeric:tabular-nums;color:var(--acc);line-height:1.05;letter-spacing:-2px;margin-top:10px}
+#cap{color:var(--mute);margin-bottom:14px}
+#bar{height:10px;background:var(--soft);border-radius:99px;overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:var(--acc);border-radius:99px;transition:width 1s linear}
+#next{margin-top:14px;color:var(--mute);min-height:1.5em}
+h2{font-size:15px;color:var(--mute);margin:26px 4px 8px;font-weight:600}
+ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+li{
+  display:grid;
+  grid-template-columns:28px 1fr auto;
+  gap:8px;
+  align-items:center;
+  padding:10px 14px;
+  border-radius:14px;
+  background:var(--card);
+  backdrop-filter:blur(16px) saturate(135%);
+  -webkit-backdrop-filter:blur(16px) saturate(135%);
+  border:1px solid var(--line)
+}
+li b{color:var(--mute);font-weight:600}
+li span{color:var(--mute);font-size:14px;font-variant-numeric:tabular-nums}
+li.done{opacity:.5}
+li.now{border-color:var(--acc);background:var(--soft)}
+li.now b,li.now span{color:var(--acc)}
+li.now em{font-style:normal;font-weight:700}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body data-kind="off">
+<div class="blob blob-1"></div>
+<div class="blob blob-2"></div>
+<main>
+  <header><div id="clock">--:--:--</div><div id="date"></div></header>
+  <section class="card">
+    <span id="label">Загрузка</span>
+    <div id="title"></div>
+    <div id="count">--:--</div>
+    <div id="cap"></div>
+    <div id="bar"><i></i></div>
+    <div id="next"></div>
+  </section>
+  <h2 id="lh">Уроки сегодня</h2>
+  <ul id="list"></ul>
+</main>
+<script>
+/* ===== РАСПИСАНИЕ: меняй только этот блок ===== */
+const BELLS = [["09:00","09:45"],["10:05","10:50"],["11:10","11:55"],["12:15","13:00"],["13:20","14:05"],["14:25","15:10"],["15:20","16:05"]];
+const DAYS = {              // 1 = понедельник ... 7 = воскресенье, предметы по порядку звонков
+  1: ["Разговоры о важном","Русский язык","Английский язык","Английский язык","Литература","Математика","Физкультура"],
+  2: ["Математика","Английский язык","Биология","Русский язык","История","Русский язык"],
+  3: ["Математика","Английский язык","История","Музыка","Русский язык","Литература","Горизонты"],
+  4: ["Английский язык","Русский язык","Труд (технология)","ИЗО","Математика","Труд (технология)"],
+  5: ["История","География","Русский язык","Литература","Математика","Физкультура"]
+};
+/* ============================================== */
+const $ = s => document.querySelector(s);
+const p2 = n => String(n).padStart(2, "0");
+const sec = t => { const [a, b] = t.split(":"); return +a * 3600 + +b * 60; };
+const hm = s => p2(Math.floor(s / 3600)) + ":" + p2(Math.floor(s % 3600 / 60));
+const hms = s => hm(s) + ":" + p2(s % 60);
+const WDN = ["Воскресенье","Понедельник","Вторник","Среда","Четверг","Пятница","Суббота"];
+const WDA = ["воскресенье","понедельник","вторник","среду","четверг","пятницу","субботу"];
+const T0 = Date.now();
+
+function lessons(d) {
+  return (DAYS[d] || []).map((name, i) => name && BELLS[i] ? { n: i + 1, name, s: sec(BELLS[i][0]), e: sec(BELLS[i][1]) } : null).filter(Boolean);
+}
+function fmt(s) {
+  s = Math.max(0, Math.ceil(s));
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+  return h ? `${h}:${p2(m)}:${p2(x)}` : `${p2(m)}:${p2(x)}`;
+}
+function now() {   // для проверки: ?d=3&t=10:30 (день недели и время)
+  const q = new URLSearchParams(location.search), n = new Date();
+  let d = n.getDay() || 7, t = n.getHours() * 3600 + n.getMinutes() * 60 + n.getSeconds();
+  if (q.get("d")) d = +q.get("d");
+  if (q.get("t")) t = sec(q.get("t")) + Math.floor((Date.now() - T0) / 1000);
+  return { d, t: t % 86400 };
+}
+function calc(d, t) {
+  const ls = lessons(d);
+  if (ls.length) {
+    if (t < ls[0].s) return { kind: "pre", label: "Скоро уроки", title: "Первый урок: " + ls[0].name, target: ls[0].s, cap: "до начала уроков" };
+    for (let i = 0; i < ls.length; i++) {
+      const l = ls[i], nx = ls[i + 1];
+      if (t >= l.s && t < l.e) return { kind: "lesson", label: "Урок " + l.n, title: l.name, target: l.e, from: l.s, cap: "до конца урока",
+        next: nx ? `Дальше: ${nx.name} в ${hm(nx.s)}` : "Это последний урок" };
+      if (nx && t >= l.e && t < nx.s) return { kind: "break", label: "Перемена", title: "Дальше: " + nx.name, target: nx.s, from: l.e, cap: "до звонка на урок " + nx.n };
+    }
+  }
+  for (let o = 1; o <= 7; o++) {
+    const dd = (d - 1 + o) % 7 + 1, l2 = lessons(dd);
+    if (l2.length) return { kind: "off", label: ls.length ? "Уроки закончились" : "Выходной",
+      title: `${o === 1 ? "Завтра" : "В " + WDA[dd % 7]} в ${hm(l2[0].s)}: ${l2[0].name}`,
+      target: o * 86400 + l2[0].s, cap: "до первого урока" };
+  }
+  return { kind: "off", label: "Выходной", title: "Уроков в расписании нет", target: null, cap: "" };
+}
+function render() {
+  const { d, t } = now(), c = calc(d, t), ls = lessons(d);
+  document.body.dataset.kind = c.kind === "lesson" || c.kind === "break" ? c.kind : "off";
+  $("#clock").textContent = hms(t);
+  $("#date").textContent = WDN[d % 7];
+  $("#label").textContent = c.label;
+  $("#title").textContent = c.title;
+  $("#count").textContent = c.target == null ? "--:--" : fmt(c.target - t);
+  $("#cap").textContent = c.cap;
+  $("#next").textContent = c.next || "";
+  $("#bar i").style.width = c.from != null ? Math.min(100, Math.max(0, (t - c.from) / (c.target - c.from) * 100)) + "%" : "0%";
+  $("#lh").hidden = !ls.length;
+  $("#list").innerHTML = ls.map(l => {
+    const cls = t >= l.e ? "done" : (t >= l.s ? "now" : "");
+    return `<li class="${cls}"><b>${l.n}</b><em>${l.name}</em><span>${hm(l.s)}–${hm(l.e)}</span></li>`;
+  }).join("");
+}
+render();
+setInterval(render, 1000);
+document.addEventListener("visibilitychange", render);
+</script>
+</body>
+</html>
